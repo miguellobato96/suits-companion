@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 
+import { trackEvent } from '../../analytics/umami'
 import { getReference } from '../../api/references'
 import type { Reference } from '../../types/api'
 
@@ -49,6 +50,10 @@ function ReferenceDetails() {
           referenceId,
           reference: data,
           status: 'success',
+        })
+
+        void trackEvent('reference-opened', {
+          reference_id: data.id,
         })
       } catch {
         if (!controller.signal.aborted) {

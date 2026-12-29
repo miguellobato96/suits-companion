@@ -1,7 +1,8 @@
 import { RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
+import { trackEvent } from '../../analytics/umami'
 import { getReferenceFilterOptions, getReferences } from '../../api/references'
 import type { Reference, ReferenceFilterOptionsResponse } from '../../types/api'
 import FilterBar from './FilterBar'
@@ -41,6 +42,8 @@ function ReferenceBrowser() {
   const offset = parseOffset(searchParams.get('offset'))
 
   const [debouncedSearch, setDebouncedSearch] = useState(searchInput)
+
+  const pendingSearch = useRef<string | null>(null)
 
   const [references, setReferences] = useState<Reference[]>([])
 
@@ -114,8 +117,21 @@ function ReferenceBrowser() {
           signal: controller.signal,
         })
 
+        if (controller.signal.aborted) {
+          return
+        }
+
         setReferences(data.items)
         setTotal(data.total)
+
+        if (debouncedSearch && pendingSearch.current === debouncedSearch) {
+          pendingSearch.current = null
+
+          void trackEvent('search-performed', {
+            search_length: debouncedSearch.length,
+            result_count: data.total,
+          })
+        }
       } catch {
         if (!controller.signal.aborted) {
           setError('Failed to load references.')
@@ -135,6 +151,13 @@ function ReferenceBrowser() {
   }, [debouncedSearch, characterId, franchiseId, offset, retryKey])
 
   function handleSearchChange(value: string) {
+    const normalizedSearch = value.trim()
+
+    pendingSearch.current =
+      normalizedSearch && normalizedSearch !== debouncedSearch
+        ? normalizedSearch
+        : null
+
     setSearchParams(
       (currentParams) => {
         const nextParams = new URLSearchParams(currentParams)
@@ -154,6 +177,10 @@ function ReferenceBrowser() {
   }
 
   function handleCharacterChange(id: number | null) {
+    void trackEvent('character-filter-changed', {
+      character_id: id,
+    })
+
     setSearchParams((currentParams) => {
       const nextParams = new URLSearchParams(currentParams)
 
@@ -170,6 +197,10 @@ function ReferenceBrowser() {
   }
 
   function handleFranchiseChange(id: number | null) {
+    void trackEvent('franchise-filter-changed', {
+      franchise_id: id,
+    })
+
     setSearchParams((currentParams) => {
       const nextParams = new URLSearchParams(currentParams)
 
